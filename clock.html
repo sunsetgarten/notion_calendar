@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+
+<title>Clock</title>
+
+<!-- ==============================
+     網址參數（全部都是選填）
+     ?tz=Asia/Taipei    指定時區（不填 = 瀏覽者的當地時間）
+     ?format=12         12 小時制（預設 24 小時制）
+     ?seconds=1         顯示秒數
+     ?date=1            顯示日期
+     ?label=台北辦公室   顯示標籤文字
+     ?theme=dark        強制深色（另有 light、card）
+     範例：clock.html?tz=Asia/Tokyo&seconds=1&label=東京
+============================== -->
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var theme = params.get("theme");
+    if (theme === "dark" || theme === "light" || theme === "card") {
+      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.style.colorScheme =
+        theme === "dark" ? "dark" : "light";
+    }
+  })();
+</script>
+
+<style>
+
+  /* ==============================
+     預設：中性灰色、背景透明
+     淺色與深色的 Notion 都看得到
+  ============================== */
+
+  :root {
+    --page-bg: transparent;
+    --text-color: #7b7a76;
+    --secondary-text: #8f8e8a;
+  }
+
+  :root[data-theme="light"] {
+    --page-bg: transparent;
+    --text-color: #37352f;
+    --secondary-text: #787774;
+  }
+
+  :root[data-theme="dark"] {
+    --page-bg: #191919;
+    --text-color: rgba(255, 255, 255, 0.81);
+    --secondary-text: rgba(255, 255, 255, 0.45);
+  }
+
+  :root[data-theme="card"] {
+    --page-bg: #f1f1ef;
+    --text-color: #37352f;
+    --secondary-text: #787774;
+  }
+
+
+  /* ==============================
+     Base
+  ============================== */
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+
+    margin: 0;
+
+    background: var(--page-bg);
+    color: var(--text-color);
+
+    font-family:
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      "Noto Sans TC",
+      Roboto,
+      Helvetica,
+      Arial,
+      sans-serif;
+
+    user-select: none;
+  }
+
+  body {
+    display: flex;
+
+    flex-direction: column;
+
+    align-items: center;
+    justify-content: center;
+
+    padding: 12px;
+
+    overflow: hidden;
+  }
+
+
+  /* ==============================
+     Time
+  ============================== */
+
+  .time-row {
+    display: flex;
+
+    align-items: baseline;
+    justify-content: center;
+
+    gap: 0.15em;
+
+    line-height: 1;
+  }
+
+  .time {
+    /* 依寬度與高度取較小值，讓時間剛好塞進內嵌區塊 */
+    font-size: min(24vw, 62vh);
+
+    font-weight: 700;
+
+    letter-spacing: -0.02em;
+
+    font-variant-numeric: tabular-nums;
+
+    white-space: nowrap;
+  }
+
+  body.with-seconds .time {
+    font-size: min(15vw, 62vh);
+  }
+
+  .period {
+    font-size: min(5vw, 14vh);
+
+    font-weight: 600;
+
+    color: var(--secondary-text);
+  }
+
+
+  /* ==============================
+     Date / Label
+  ============================== */
+
+  .date,
+  .label {
+    margin-top: 0.4em;
+
+    font-size: min(4vw, 11vh);
+    font-weight: 500;
+
+    color: var(--secondary-text);
+
+    text-align: center;
+  }
+
+  .date:empty,
+  .label:empty {
+    display: none;
+  }
+
+</style>
+</head>
+
+
+<body>
+
+  <div class="time-row">
+    <div class="time" id="time">00:00</div>
+    <div class="period" id="period"></div>
+  </div>
+
+  <div class="date" id="date"></div>
+  <div class="label" id="label"></div>
+
+
+<script>
+
+  /* ==============================
+     讀取網址參數
+  ============================== */
+
+  const params =
+    new URLSearchParams(location.search);
+
+  const timeZoneParam =
+    params.get("tz");
+
+  const use12Hour =
+    params.get("format") === "12";
+
+  const showSeconds =
+    params.get("seconds") === "1";
+
+  const showDate =
+    params.get("date") === "1";
+
+  const labelText =
+    params.get("label");
+
+
+  if (showSeconds) {
+
+    document.body.classList.add("with-seconds");
+
+  }
+
+
+  /* ==============================
+     時區（不合法就改用當地時間）
+  ============================== */
+
+  function createFormatter(options) {
+
+    if (timeZoneParam) {
+
+      try {
+
+        return new Intl.DateTimeFormat(
+          "en-GB",
+          { ...options, timeZone: timeZoneParam }
+        );
+
+      } catch (error) {
+
+        /* 時區名稱錯誤時，退回當地時間 */
+
+      }
+
+    }
+
+    return new Intl.DateTimeFormat(
+      "en-GB",
+      options
+    );
+
+  }
+
+
+  const timeFormatter =
+    createFormatter({
+
+      hour: "2-digit",
+      minute: "2-digit",
+
+      second: showSeconds
+        ? "2-digit"
+        : undefined,
+
+      hour12: false
+
+    });
+
+
+  const dateFormatter =
+    (function () {
+
+      const options = {
+
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        weekday: "long"
+
+      };
+
+      if (timeZoneParam) {
+
+        try {
+
+          return new Intl.DateTimeFormat(
+            "zh-TW",
+            { ...options, timeZone: timeZoneParam }
+          );
+
+        } catch (error) {
+
+          /* 同上 */
+
+        }
+
+      }
+
+      return new Intl.DateTimeFormat(
+        "zh-TW",
+        options
+      );
+
+    })();
+
+
+  /* ==============================
+     更新畫面
+  ============================== */
+
+  const timeElement =
+    document.getElementById("time");
+
+  const periodElement =
+    document.getElementById("period");
+
+  const dateElement =
+    document.getElementById("date");
+
+  const labelElement =
+    document.getElementById("label");
+
+
+  if (labelText) {
+
+    labelElement.textContent =
+      labelText;
+
+  }
+
+
+  function updateClock() {
+
+    const now =
+      new Date();
+
+
+    /*
+      "14:05" 或 "14:05:09"
+    */
+
+    let text =
+      timeFormatter.format(now);
+
+
+    if (use12Hour) {
+
+      const parts =
+        text.split(":");
+
+      let hour =
+        parseInt(parts[0], 10);
+
+      const period =
+        hour >= 12 ? "PM" : "AM";
+
+      hour =
+        hour % 12 || 12;
+
+      parts[0] =
+        String(hour);
+
+      text =
+        parts.join(":");
+
+      periodElement.textContent =
+        period;
+
+    }
+
+
+    timeElement.textContent =
+      text;
+
+
+    if (showDate) {
+
+      dateElement.textContent =
+        dateFormatter.format(now);
+
+    }
+
+  }
+
+
+  /* ==============================
+     每到整秒就更新一次
+  ============================== */
+
+  function tick() {
+
+    updateClock();
+
+    const delay =
+      1000 - (Date.now() % 1000);
+
+    setTimeout(tick, delay);
+
+  }
+
+
+  tick();
+
+</script>
+
+</body>
+</html>
